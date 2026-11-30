@@ -256,6 +256,18 @@
       display: none;
       z-index: 1000;
     }
+    @keyframes crownBob {
+      0%, 100% { transform: translateY(0) rotate(-3deg); }
+      50% { transform: translateY(-3px) rotate(3deg); }
+    }
+    @keyframes goldGlowPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.35), 0 4px 14px rgba(245, 158, 11, 0.22); }
+      50% { box-shadow: 0 0 0 5px rgba(245, 158, 11, 0.15), 0 6px 20px rgba(245, 158, 11, 0.38); }
+    }
+    .crown-bob { display: inline-block; animation: crownBob 1.8s ease-in-out infinite; }
+    .sales-champion-card { animation: goldGlowPulse 2.4s ease-in-out infinite; }
+    .rank-chip-clickable { cursor: pointer; transition: transform 0.14s ease, box-shadow 0.14s ease; }
+    .rank-chip-clickable:hover { transform: translateY(-1px); box-shadow: 0 3px 8px rgba(0,0,0,0.12); }
   </style>
 </head>
 <body>
@@ -561,10 +573,13 @@
             </div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn" style="background:linear-gradient(135deg,#f59e0b,#ea580c);color:#fff;font-weight:900;padding:8px 14px;font-size:12px;box-shadow:0 2px 8px rgba(234,88,12,0.3);" onclick="launchCelebrationConfetti('🎉 축하합니다! 시작은 미약하지만 끝은 창대하리라~!! 🚀')">🎉 축하 폭죽 쏘기!</button>
             <button class="btn" style="background:#047857;color:#fff;font-weight:900;padding:8px 14px;font-size:12px;" onclick="openTerranApiModal()">🔑 테란유통 API 키 등록 / 비노출 결제창 일괄생성</button>
             <button class="btn btn-outline" id="btnSyncSalesNow" style="background:#fff;color:#065f46;border:1.5px solid #059669;font-weight:900;padding:8px 14px;font-size:12px;" onclick="syncGongguSalesNow()">🔄 실시간 판매수량·매출 새로고침</button>
           </div>
         </div>
+        <!-- 🏆 실시간 공구 판매왕 명예의 전당 (엔터 랭킹 보드) -->
+        <div id="confirmedSalesHallOfFame" style="margin-bottom:10px;"></div>
         <div id="confirmedSalesCardsRow" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:10px;"></div>
       </div>
 
@@ -1354,7 +1369,17 @@
         'CLOSED': 2
       };
 
+      const salesRankMap = getSellerSalesRankMap();
+
       repliedSellers.sort((a, b) => {
+        if (currentStage === '5_공구확정') {
+          const qa = Number(a.sold_total_count || ((Number(a.sold_ss_count || 0) + Number(a.sold_q_count || 0))));
+          const qb = Number(b.sold_total_count || ((Number(b.sold_ss_count || 0) + Number(b.sold_q_count || 0))));
+          if (qa !== qb) return qb - qa;
+          const aa = Number(a.sales_total_amount || (Number(a.sold_ss_count || 0) * 49000 + Number(a.sold_q_count || 0) * 59000));
+          const ab = Number(b.sales_total_amount || (Number(b.sold_ss_count || 0) * 49000 + Number(b.sold_q_count || 0) * 59000));
+          if (aa !== ab) return ab - aa;
+        }
         const taTurn = TURN_PRIORITY[getSellerTurnStatus(a)] ?? 1;
         const tbTurn = TURN_PRIORITY[getSellerTurnStatus(b)] ?? 1;
         if (taTurn !== tbTurn) return taTurn - tbTurn;
@@ -1450,17 +1475,33 @@
               snsContactBtns += `<a href="${blogUrl}" target="_blank" class="btn btn-outline" style="padding:4px 8px;font-size:11px;color:#15803d;border-color:#bbf7d0;">📗 블로그</a>`;
             }
 
-            const borderStyle = isClosedSeller ? '1px solid #cbd5e1' : (turnState === 'NEEDS_OUR_REPLY' ? '3px solid #dc2626' : (isConfirmedSeller ? '2px solid #16a34a' : '2px solid #93c5fd'));
-            const cardBgColor = isClosedSeller ? '#f8fafc' : (turnState === 'NEEDS_OUR_REPLY' ? '#fff5f5' : (isConfirmedSeller ? '#f0fdf4' : '#ffffff'));
+            const rankInfo = salesRankMap[s.id] || null;
+            const isSalesChamp = Boolean(rankInfo && rankInfo.rank === 1 && rankInfo.qty > 0);
+            const hasSales = Boolean(rankInfo && rankInfo.qty > 0);
+            const borderStyle = isClosedSeller ? '1px solid #cbd5e1' : (isSalesChamp ? '3px solid #f59e0b' : (hasSales ? '2.5px solid #10b981' : (turnState === 'NEEDS_OUR_REPLY' ? '3px solid #dc2626' : (isConfirmedSeller ? '2px solid #16a34a' : '2px solid #93c5fd'))));
+            const cardBgColor = isClosedSeller ? '#f8fafc' : (isSalesChamp ? 'linear-gradient(180deg,#fffbeb 0%,#ffffff 38%)' : (turnState === 'NEEDS_OUR_REPLY' ? '#fff5f5' : (isConfirmedSeller ? '#f0fdf4' : '#ffffff')));
+            const salesRankBadgeHtml = hasSales ? (() => {
+              const tier = getSalesTierInfo(rankInfo.qty);
+              const medal = rankInfo.rank === 1 ? '🥇' : (rankInfo.rank === 2 ? '🥈' : (rankInfo.rank === 3 ? '🥉' : '🏅'));
+              const bgStyle = rankInfo.rank === 1
+                ? 'background:linear-gradient(90deg,#f59e0b,#ea580c);color:#fff;box-shadow:0 2px 6px rgba(234,88,12,0.35);'
+                : (rankInfo.rank === 2
+                  ? 'background:linear-gradient(90deg,#64748b,#475569);color:#fff;'
+                  : (rankInfo.rank === 3
+                    ? 'background:linear-gradient(90deg,#b45309,#92400e);color:#fff;'
+                    : 'background:#059669;color:#fff;'));
+              return `<span style="${bgStyle}font-size:12px;padding:3px 10px;border-radius:999px;font-weight:900;display:inline-flex;align-items:center;gap:4px;">${rankInfo.rank === 1 ? '<span class="crown-bob">👑</span>' : ''}${medal} 판매 ${rankInfo.rank}위 (${rankInfo.qty}개 · ${rankInfo.sales.toLocaleString()}원) · ${tier.badge}</span>`;
+            })() : '';
 
             return `
-              <div id="replyCard_${s.id}" style="border:${borderStyle};border-radius:12px;padding:16px 18px;background:${cardBgColor};display:flex;flex-direction:column;justify-content:space-between;gap:10px;box-shadow:0 2px 5px rgba(0,0,0,0.04);">
+              <div id="replyCard_${s.id}" class="${isSalesChamp ? 'sales-champion-card' : ''}" style="border:${borderStyle};border-radius:12px;padding:16px 18px;background:${cardBgColor};display:flex;flex-direction:column;justify-content:space-between;gap:10px;box-shadow:0 2px 5px rgba(0,0,0,0.04);">
                 <div>
                   <!-- 1. 심플 상단 헤더: 셀러명 + 상태배지 + 우측 [🎉 공구 확정] & [⏹️ 상담 종료] 원클릭 버튼 -->
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
                     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                      <span style="display:inline-block;background:${turnState === 'NEEDS_OUR_REPLY' ? '#dc2626' : (isFollowup3D ? '#ea580c' : '#0f172a')};color:#fff;font-size:12px;font-weight:900;padding:3px 9px;border-radius:99px;">#${orderIdx + 1}</span>
+                      <span style="display:inline-block;background:${isSalesChamp ? '#d97706' : (turnState === 'NEEDS_OUR_REPLY' ? '#dc2626' : (isFollowup3D ? '#ea580c' : '#0f172a'))};color:#fff;font-size:12px;font-weight:900;padding:3px 9px;border-radius:99px;">#${orderIdx + 1}</span>
                       <span style="font-weight:900;font-size:16px;color:#0f172a;">${fullLabel}</span>
+                      ${salesRankBadgeHtml}
                       ${(s.sender_real_name || s.depositor_name) ? `<span style="background:#d1fae5;color:#065f46;border:1px solid #34d399;font-size:12px;padding:2px 8px;border-radius:6px;font-weight:900;">👤 실명/입금자명: ${s.sender_real_name || s.depositor_name}</span>` : ''}
                       ${turnState === 'NEEDS_OUR_REPLY' ? `<span style="background:#dc2626;color:#fff;font-size:12px;padding:3px 9px;border-radius:6px;font-weight:900;">🚨 지금 회신 필요 (${roundLabel})</span>` : ''}
                       ${turnState === 'WAITING_SELLER' ? `<span style="background:#eff6ff;color:#1d4ed8;border:1px solid #93c5fd;font-size:12px;padding:3px 9px;border-radius:6px;font-weight:800;">⏳ 우리 답변완료 (${lastOurSentTime})</span>` : ''}
@@ -1540,6 +1581,9 @@
                             <div style="font-size:11px;color:${refundOk ? '#166534' : '#92400e'};font-weight:800;">🎁 5개 달성 샘플비 환급</div>
                             <div style="font-size:12px;font-weight:900;color:${refundOk ? '#15803d' : '#b45309'};margin-top:2px;">
                               ${refundOk ? `🎉 달성! (+${depAmt.toLocaleString()}원 환급 / 총지급 ${totalPayout.toLocaleString()}원)` : `진행중 ${soldTot}/5개 (${5 - soldTot}개 남음)`}
+                            </div>
+                            <div style="margin-top:4px;height:6px;background:#e2e8f0;border-radius:99px;overflow:hidden;">
+                              <div style="height:100%;width:${Math.min(100, Math.round((soldTot / 5) * 100))}%;background:${refundOk ? 'linear-gradient(90deg,#16a34a,#10b981)' : 'linear-gradient(90deg,#f59e0b,#ea580c)'};border-radius:99px;transition:width 0.4s ease;"></div>
                             </div>
                           </div>
                         </div>
@@ -3579,15 +3623,121 @@
       document.getElementById('bankDepositModal').style.display = 'none';
     }
 
+    function getSalesTierInfo(qty) {
+      if (qty >= 50) return { badge: '💎 레전드 완판왕', color: '#7c3aed', msg: '전설의 완판 행진! 본사 물류 풀가동 중!' };
+      if (qty >= 20) return { badge: '🚀 슈퍼셀러', color: '#dc2626', msg: '20개 돌파! 본격 대박 공구 구간 진입!' };
+      if (qty >= 10) return { badge: '⚡ 파워셀러', color: '#ea580c', msg: '10개 돌파! 입소문 제대로 터졌습니다!' };
+      if (qty >= 5)  return { badge: '🎁 샘플비 환급 달성!', color: '#16a34a', msg: '5개 돌파 미션 성공! 샘플비 100% 환급 확정!' };
+      if (qty >= 1)  return { badge: '🔥 첫 개시 돌파!', color: '#d97706', msg: `시작은 미약하지만 끝은 창대하리라! 5개 환급까지 ${5 - qty}개 남음!` };
+      return { badge: '⏳ 출격 대기', color: '#64748b', msg: '첫 개시 카운트다운 중!' };
+    }
+
+    function getSellerSalesRankMap() {
+      const confirmedSellers = (allSellers || []).filter(s => !isSellerClosed(s) && (s.stage === '5_공구확정' || s.stage === '6_6차정산및재진행' || Boolean(s.is_confirmed || s.deposit_confirmed)));
+      const scored = confirmedSellers.map(s => {
+        const ss = Number(s.sold_ss_count || 0);
+        const q = Number(s.sold_q_count || 0);
+        const qty = Number(s.sold_total_count || (ss + q));
+        const sales = Number(s.sales_total_amount || (ss * 49000 + q * 59000));
+        return { id: s.id, name: (s.display_name || s.seller_id).split('(')[0].trim(), ss, q, qty, sales };
+      });
+      scored.sort((a, b) => (b.qty - a.qty) || (b.sales - a.sales));
+      const rankMap = {};
+      let curRank = 0;
+      let prevQty = -1;
+      let prevSales = -1;
+      scored.forEach((item, idx) => {
+        if (item.qty > 0) {
+          if (item.qty !== prevQty || item.sales !== prevSales) {
+            curRank = idx + 1;
+            prevQty = item.qty;
+            prevSales = item.sales;
+          }
+          rankMap[item.id] = { ...item, rank: curRank };
+        } else {
+          rankMap[item.id] = { ...item, rank: 0 };
+        }
+      });
+      return rankMap;
+    }
+
+    function scrollToSellerCard(sellerId) {
+      const el = document.getElementById('replyCard_' + sellerId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const origShadow = el.style.boxShadow;
+        el.style.boxShadow = '0 0 0 4px #f59e0b, 0 8px 24px rgba(245,158,11,0.45)';
+        setTimeout(() => { el.style.boxShadow = origShadow; }, 1600);
+      } else {
+        setStageFilter('5_공구확정');
+        setTimeout(() => {
+          const el2 = document.getElementById('replyCard_' + sellerId);
+          if (el2) el2.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 120);
+      }
+    }
+
+    function launchCelebrationConfetti(toastMsg) {
+      if (toastMsg && typeof showToast === 'function') showToast(toastMsg);
+      const canvas = document.createElement('canvas');
+      canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:99999;';
+      document.body.appendChild(canvas);
+      const ctx = canvas.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = window.innerWidth * dpr;
+      canvas.height = window.innerHeight * dpr;
+      ctx.scale(dpr, dpr);
+      const colors = ['#f59e0b', '#ef4444', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899', '#facc15'];
+      const pieces = Array.from({ length: 110 }, () => ({
+        x: window.innerWidth * (0.2 + Math.random() * 0.6),
+        y: window.innerHeight * 0.25 + (Math.random() - 0.5) * 60,
+        vx: (Math.random() - 0.5) * 14,
+        vy: -Math.random() * 11 - 3,
+        size: 6 + Math.random() * 6,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.25,
+        life: 1
+      }));
+      let frame = 0;
+      function tick() {
+        frame++;
+        ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+        let alive = false;
+        pieces.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.28;
+          p.vx *= 0.99;
+          p.rot += p.vrot;
+          if (frame > 75) p.life -= 0.025;
+          if (p.life > 0 && p.y < window.innerHeight + 30) {
+            alive = true;
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, p.life);
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rot);
+            ctx.fillStyle = p.color;
+            ctx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.65);
+            ctx.restore();
+          }
+        });
+        if (alive && frame < 140) requestAnimationFrame(tick);
+        else canvas.remove();
+      }
+      requestAnimationFrame(tick);
+    }
+
     function renderConfirmedSalesSummaryBoard() {
       const rowEl = document.getElementById('confirmedSalesCardsRow');
+      const hofEl = document.getElementById('confirmedSalesHallOfFame');
       const badgeEl = document.getElementById('terranApiStatusBadge');
       if (!rowEl) return;
 
       const confirmedSellers = allSellers.filter(s => !isSellerClosed(s) && (s.stage === '5_공구확정' || s.stage === '6_6차정산및재진행' || Boolean(s.is_confirmed || s.deposit_confirmed)));
       let totSS = 0, totQ = 0, totQty = 0, totSales = 0, totComm = 0, totPayout = 0, refundAchievedCnt = 0;
 
-      confirmedSellers.forEach(s => {
+      const rankedList = confirmedSellers.map(s => {
         const ss = Number(s.sold_ss_count || 0);
         const q = Number(s.sold_q_count || 0);
         const qty = Number(s.sold_total_count || (ss + q));
@@ -3602,7 +3752,76 @@
         totComm += comm;
         totPayout += comm + (refOk ? depAmt : 0);
         if (refOk) refundAchievedCnt += 1;
+        return {
+          id: s.id,
+          name: (s.display_name || s.seller_id).split('(')[0].trim(),
+          realName: s.sender_real_name || s.depositor_name || '',
+          ss, q, qty, sales, comm, refOk
+        };
       });
+
+      // 판매량 > 매출 순으로 자동 정렬!
+      rankedList.sort((a, b) => (b.qty - a.qty) || (b.sales - a.sales));
+      const rankMap = getSellerSalesRankMap();
+      const soldSellers = rankedList.filter(x => x.qty > 0);
+
+      // 새로운 판매 증가 감지 시 자동으로 축하 폭죽 발사!
+      try {
+        const prevQty = Number(localStorage.getItem('lunaon_last_celebrated_qty') || 0);
+        if (totQty > prevQty && totQty > 0) {
+          localStorage.setItem('lunaon_last_celebrated_qty', String(totQty));
+          const champ = soldSellers[0];
+          setTimeout(() => {
+            launchCelebrationConfetti(`🎉 축! 공구 누적 ${totQty}개 돌파! (${champ ? champ.name + ' 판매 1위 👑' : ''})`);
+          }, 450);
+        }
+      } catch (e) {}
+
+      // 🏆 명예의 전당(판매 랭킹 보드) 렌더링
+      if (hofEl) {
+        if (soldSellers.length > 0) {
+          const champ = soldSellers[0];
+          const champTier = getSalesTierInfo(champ.qty);
+          const topBadges = soldSellers.slice(0, 5).map(item => {
+            const rk = (rankMap[item.id] && rankMap[item.id].rank) || 1;
+            const medal = rk === 1 ? '🥇' : (rk === 2 ? '🥈' : (rk === 3 ? '🥉' : '🏅'));
+            const tier = getSalesTierInfo(item.qty);
+            const isFirst = rk === 1;
+            return `
+              <span class="rank-chip-clickable" onclick="scrollToSellerCard('${item.id}')" style="display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;font-size:12px;font-weight:900;${isFirst ? 'background:linear-gradient(90deg,#f59e0b,#ea580c);color:#fff;box-shadow:0 2px 8px rgba(234,88,12,0.35);' : 'background:#ffffff;color:#0f172a;border:1.5px solid #fcd34d;'}">
+                ${isFirst ? '<span class="crown-bob">👑</span>' : ''}${medal} ${rk}위 <strong>${item.name}</strong>${item.realName ? `(${item.realName})` : ''} · ${item.qty}개 (${item.sales.toLocaleString()}원) <span style="font-size:10.5px;opacity:0.95;">${tier.badge}</span>
+              </span>
+            `;
+          }).join(' ');
+
+          hofEl.innerHTML = `
+            <div style="background:linear-gradient(135deg,#fffbeb 0%,#fef3c7 55%,#ffedd5 100%);border:2px solid #f59e0b;border-radius:11px;padding:11px 15px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;box-shadow:0 3px 10px rgba(245,158,11,0.16);">
+              <div style="display:flex;flex-direction:column;gap:5px;flex:1;min-width:260px;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span style="background:#b45309;color:#fff;font-size:11px;font-weight:900;padding:3px 9px;border-radius:999px;">🏆 실시간 공구 판매 명예의 전당</span>
+                  <span style="font-size:14px;font-weight:900;color:#92400e;">
+                    <span class="crown-bob">👑</span> 현재 1위 판매왕: <span style="color:#c2410c;text-decoration:underline;text-underline-offset:3px;">${champ.name}</span> (${champ.qty}개 · ${champ.sales.toLocaleString()}원)
+                  </span>
+                  <span style="font-size:12px;font-weight:800;color:#b45309;">— ${champTier.msg}</span>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                  ${topBadges}
+                </div>
+              </div>
+              <div style="text-align:right;background:rgba(255,255,255,0.85);border:1.5px solid #fbbf24;border-radius:9px;padding:7px 12px;">
+                <div style="font-size:10.5px;font-weight:800;color:#92400e;">🎯 다음 마일스톤 목표</div>
+                <div style="font-size:13px;font-weight:900;color:#c2410c;">${totQty < 10 ? `누적 10개 돌파까지 ${10 - totQty}개!` : (totQty < 50 ? `누적 50개 돌파까지 ${50 - totQty}개!` : `누적 ${Math.ceil((totQty + 1) / 50) * 50}개 돌파 도전!`)}</div>
+              </div>
+            </div>
+          `;
+        } else {
+          hofEl.innerHTML = `
+            <div style="background:linear-gradient(90deg,#f8fafc,#fefce8);border:1.5px dashed #f59e0b;border-radius:10px;padding:8px 14px;font-size:12px;font-weight:800;color:#92400e;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+              <span>🏆 실시간 공구 판매 명예의 전당 — 첫 판매 1호 셀러 탄생 대기중! (첫 주문이 들어오면 왕관 👑 & 축하 폭죽이 터집니다!)</span>
+            </div>
+          `;
+        }
+      }
 
       const meta = (window.LUNAON_CRM_INITIAL_DATA && window.LUNAON_CRM_INITIAL_DATA.meta) || {};
       if (badgeEl) {
@@ -3619,19 +3838,20 @@
         }
       }
 
-      const sellerMiniList = confirmedSellers.map(s => {
-        const nm = (s.display_name || s.seller_id).split('(')[0].trim();
-        const ss = Number(s.sold_ss_count || 0);
-        const q = Number(s.sold_q_count || 0);
-        const qty = Number(s.sold_total_count || (ss + q));
-        const sales = Number(s.sales_total_amount || (ss * 49000 + q * 59000));
-        return `<span style="display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid #6ee7b7;border-radius:6px;padding:3px 8px;font-size:11px;font-weight:800;color:#065f46;">🎉 ${nm}: <strong style="color:#0f172a;">${qty}개</strong> (${sales.toLocaleString()}원)</span>`;
+      const sellerMiniList = rankedList.map(item => {
+        const rk = (rankMap[item.id] && rankMap[item.id].rank) || 0;
+        if (item.qty > 0) {
+          const medal = rk === 1 ? '🥇' : (rk === 2 ? '🥈' : (rk === 3 ? '🥉' : '🏅'));
+          const bg = rk === 1 ? 'background:linear-gradient(90deg,#fef3c7,#fde68a);border:1.5px solid #f59e0b;color:#92400e;' : 'background:#ecfdf5;border:1.5px solid #10b981;color:#065f46;';
+          return `<span class="rank-chip-clickable" onclick="scrollToSellerCard('${item.id}')" style="display:inline-flex;align-items:center;gap:4px;${bg}border-radius:7px;padding:3px 9px;font-size:11.5px;font-weight:900;">${rk === 1 ? '👑' : ''}${medal}${rk}위 ${item.name}: <strong style="color:#c2410c;">${item.qty}개</strong> (${item.sales.toLocaleString()}원)</span>`;
+        }
+        return `<span class="rank-chip-clickable" onclick="scrollToSellerCard('${item.id}')" style="display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid #d1fae5;border-radius:6px;padding:3px 8px;font-size:11px;font-weight:700;color:#475569;">⏳ ${item.name}: 0개</span>`;
       }).join(' ');
 
       rowEl.innerHTML = `
         <div style="background:#ffffff;border:1.5px solid #6ee7b7;border-radius:9px;padding:10px 12px;">
-          <div style="font-size:11px;font-weight:800;color:#047857;">① 공구 확정 셀러 (입금·일정 확정)</div>
-          <div style="font-size:20px;font-weight:900;color:#065f46;margin:3px 0;">총 ${confirmedSellers.length}명 확정</div>
+          <div style="font-size:11px;font-weight:800;color:#047857;">① 공구 확정 셀러 (판매 순위순 · 클릭 시 이동)</div>
+          <div style="font-size:20px;font-weight:900;color:#065f46;margin:3px 0;">총 ${confirmedSellers.length}명 확정 <span style="font-size:12px;color:#d97706;">(판매 개시 ${soldSellers.length}명)</span></div>
           <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;">${sellerMiniList || '<span style="font-size:11px;color:#64748b;">확정 셀러 없음</span>'}</div>
         </div>
         <div style="background:#ffffff;border:1.5px solid #6ee7b7;border-radius:9px;padding:10px 12px;">

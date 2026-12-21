@@ -932,15 +932,15 @@
     function getSellerTurnStatus(s) {
       if (isSellerClosed(s)) return 'CLOSED';
 
+      // 0) needs_reply가 명시적으로 false이면(회신없이 응답완료 포함) 공구·진행 상태 유지한 채 답변완료 처리!
+      if (s.needs_reply === false) return 'WAITING_SELLER';
+
       const r2 = (s.reply_2nd_text || '').trim();
       const memo = (s.memo || '').trim();
 
       // 1) 아직 2차 안내메일조차 안 보낸 경우 -> 지금 우리가 회신해야 함!
       const sent2nd = Boolean(s.sent_2nd_at || s.sent_2nd_body || memo.includes('[2차답장 발송완료'));
       if (!sent2nd && !s.sent_3rd_at) return 'NEEDS_OUR_REPLY';
-
-      // 2) needs_reply가 명시적으로 false이면 이미 우리가 최신 답장에 회신을 완료한 상태!
-      if (s.needs_reply === false) return 'WAITING_SELLER';
 
       // 3) 시간 비교: 우리의 가장 최근 발송 시각(sent_3rd_at 또는 sent_2nd_at)이 셀러의 가장 최근 답장 시각(reply_2nd_at 또는 reply_at) 이상이면 이미 답변 완료!
       const lastOurSent = fixKstDisplay(s.sent_3rd_at || s.sent_2nd_at || '').slice(0, 16);
@@ -1035,6 +1035,16 @@
       const box = document.getElementById('extraToolsBox_' + id);
       if (!box) return;
       box.style.display = (box.style.display === 'none' || !box.style.display) ? 'block' : 'none';
+    }
+
+    async function markReplyDoneNoMail(id) {
+      const s = allSellers.find(x => x.id === id);
+      if (!s) return;
+      const safeName = (s.display_name || s.seller_id).split('(')[0].trim();
+      await updateSeller(id, {
+        needs_reply: false
+      });
+      showToast(`✅ [${safeName}] 공구·진행 상태는 그대로 유지하고 회신없이 응답완료 처리되었습니다.`);
     }
 
     async function toggleCloseSeller(id, makeClosed) {
@@ -1517,6 +1527,9 @@
                       ` : `
                         <button class="btn" style="padding:5px 10px;font-size:12px;font-weight:900;background:#f0fdf4;color:#15803d;border:1px solid #16a34a;" onclick="toggleConfirmSeller('${s.id}', true)">🎉 공구 확정</button>
                       `}
+                      ${(!isClosedSeller && getSellerTurnStatus(s) === 'NEEDS_OUR_REPLY') ? `
+                        <button class="btn" style="padding:5px 10px;font-size:12px;font-weight:900;background:#eff6ff;color:#1d4ed8;border:1px solid #3b82f6;" onclick="markReplyDoneNoMail('${s.id}')" title="공구 확정·진행 상태는 그대로 유지하고 메일 발송 없이 미회신 알림만 완료 처리합니다">✅ 회신없이 응답완료</button>
+                      ` : ''}
                       ${isClosedSeller ? `
                         <button class="btn btn-outline" style="padding:5px 10px;font-size:12px;font-weight:800;color:#2563eb;border-color:#93c5fd;" onclick="toggleCloseSeller('${s.id}', false)">🔄 상담 다시 열기</button>
                       ` : `

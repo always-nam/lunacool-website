@@ -4847,11 +4847,7 @@
       } catch (e) {}
       if (!managedUsers || managedUsers.length === 0) {
         managedUsers = JSON.parse(localStorage.getItem(AUTH_LOCAL_USERS_KEY) || 'null') || [
-          { id: '남대현', pw: '4527', name: '남대현 대표님', role: 'admin' },
-          { id: 'nam', pw: '4527', name: '남대현 대표님', role: 'admin' },
-          { id: '화식', pw: '8784', name: '화식', role: 'staff' },
-          { id: '현경', pw: '8784', name: '현경', role: 'staff' },
-          { id: 'admin', pw: '8781', name: '남대현 대표님(관리자)', role: 'admin' }
+          /* [보안] 평문 비밀번호 제거 완료 - 서버 /api/auth_login 전용 인증 */
         ];
       }
       renderAuthUsersModalList();

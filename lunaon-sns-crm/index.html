@@ -1149,10 +1149,11 @@
         // Fallback to Web Static Mode (GitHub Pages)
       }
 
+      isLocalServer = false;
+      document.getElementById('modeBadge').textContent = '🌐 외부 웹/모바일 접속 모드 (서버 연결 중...)';
+
       if (window.LUNAON_CRM_INITIAL_DATA) {
-        isLocalServer = false;
         window.LUNAON_CRM_META = window.LUNAON_CRM_INITIAL_DATA.meta || {};
-        document.getElementById('modeBadge').textContent = '🌐 외부 웹/모바일 접속 모드';
         const rawSellers = window.LUNAON_CRM_INITIAL_DATA.sellers || [];
         const ov = getLocalOverrides();
         const STAGE_RANK = {'0_발송대기':0, '1_1차제안메일':1, '2_2차회신도착':2, '3_3차재진행조율':3, '4_직원오픈채팅이관':4, '5_공구확정':5, '6_상담종료':6};
@@ -1165,30 +1166,32 @@
         });
         updateCounts();
         renderTable();
+      }
 
-        // 원격 HTTPS 터널 서버에서 경량 데이터(/api/data) 실시간 동기화
-        try {
-          const rRes = await smartApiFetch('/api/data');
-          if (rRes.ok) {
-            const rData = await rRes.json();
-            if (rData.sellers) {
-              window.LUNAON_CRM_META = { ...(window.LUNAON_CRM_META || {}), ...(rData.meta || {}) };
-              if (window.LUNAON_CRM_INITIAL_DATA) {
-                window.LUNAON_CRM_INITIAL_DATA.meta = window.LUNAON_CRM_META;
-              }
-              document.getElementById('modeBadge').textContent = '🌐 원격 서버 실시간 연동됨 (타 PC·모바일 메일발송 가능)';
-              const btn = document.getElementById('gmailStatusBtn');
-              if (rData.meta && rData.meta.gmail_ready && btn) {
-                btn.textContent = '✅ Gmail(akrrntn1) 원격연결됨';
-                btn.style.borderColor = '#16a34a';
-                btn.style.color = '#15803d';
-              }
-              allSellers = rData.sellers;
-              updateCounts();
-              renderTable();
+      // [보안 전환] 공개 crm_data.js 없이도 원격 HTTPS 터널 서버에서 경량 데이터(/api/data) 즉시 실시간 동기화!
+      try {
+        const rRes = await smartApiFetch('/api/data');
+        if (rRes.ok) {
+          const rData = await rRes.json();
+          if (rData.sellers) {
+            window.LUNAON_CRM_META = { ...(window.LUNAON_CRM_META || {}), ...(rData.meta || {}) };
+            if (window.LUNAON_CRM_INITIAL_DATA) {
+              window.LUNAON_CRM_INITIAL_DATA.meta = window.LUNAON_CRM_META;
             }
+            document.getElementById('modeBadge').textContent = '🌐 원격 서버 실시간 연동됨 (타 PC·모바일 메일발송 가능)';
+            const btn = document.getElementById('gmailStatusBtn');
+            if (rData.meta && rData.meta.gmail_ready && btn) {
+              btn.textContent = '✅ Gmail(akrrntn1) 원격연결됨';
+              btn.style.borderColor = '#16a34a';
+              btn.style.color = '#15803d';
+            }
+            allSellers = rData.sellers;
+            updateCounts();
+            renderTable();
           }
-        } catch (re) {}
+        }
+      } catch (re) {
+        console.warn('원격 API 실시간 동기화 실패:', re);
       }
     }
 

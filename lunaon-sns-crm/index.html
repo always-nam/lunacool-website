@@ -1171,6 +1171,11 @@
       // [보안 전환] 공개 crm_data.js 없이도 원격 HTTPS 터널 서버에서 경량 데이터(/api/data) 즉시 실시간 동기화!
       try {
         const rRes = await smartApiFetch('/api/data');
+        if (rRes.status === 401) {
+          document.getElementById('modeBadge').textContent = '🔒 보안 인증 필요 (로그인 후 데이터 로드)';
+          if (typeof logoutUser === 'function') logoutUser();
+          return;
+        }
         if (rRes.ok) {
           const rData = await rRes.json();
           if (rData.sellers) {
@@ -3295,7 +3300,17 @@
       return remoteBase.replace(/\/$/, '') + path;
     }
 
+    const AUTH_TOKEN_STORAGE_KEY = 'LUNAON_CRM_AUTH_TOKEN_V1';
+
     async function smartApiFetch(path, options) {
+      const opts = { ...(options || {}) };
+      const hdrs = { ...(opts.headers || {}) };
+      const savedTok = localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || '';
+      if (savedTok && !hdrs['Authorization'] && !hdrs['X-CRM-Token']) {
+        hdrs['Authorization'] = 'Bearer ' + savedTok;
+      }
+      opts.headers = hdrs;
+
       const urls = [];
       if (isLocalServer) {
         urls.push(path);
@@ -3308,7 +3323,7 @@
       let lastErr = null;
       for (const u of urls) {
         try {
-          const res = await fetch(u, options);
+          const res = await fetch(u, opts);
           if (res.ok || res.status === 400 || res.status === 401 || res.status === 500) {
             return res;
           }
@@ -3330,7 +3345,7 @@
               if (window.LUNAON_CRM_INITIAL_DATA && window.LUNAON_CRM_INITIAL_DATA.meta) {
                 window.LUNAON_CRM_INITIAL_DATA.meta.remote_api_url = newTun;
               }
-              const retryRes = await fetch(newTun + path, options);
+              const retryRes = await fetch(newTun + path, opts);
               if (retryRes.ok || retryRes.status === 400 || retryRes.status === 401 || retryRes.status === 500) {
                 return retryRes;
               }
@@ -4795,7 +4810,7 @@
         return;
       }
 
-      // 1) 로컬 서버 API 인증 시도
+      // 1) 서버 API 인증 시도 (토큰 발급)
       try {
         const res = await smartApiFetch('/api/auth_login', {
           method: 'POST',
@@ -4805,7 +4820,11 @@
         if (res.ok) {
           const data = await res.json();
           if (data.ok && data.user) {
+            if (data.token) {
+              localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, data.token);
+            }
             applyLoggedInUser(data.user);
+            loadData();
             return;
           }
         }
@@ -4835,6 +4854,7 @@
     function logoutUser() {
       currentUser = null;
       sessionStorage.removeItem(AUTH_SESSION_KEY);
+      localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
       document.getElementById('loginPwInput').value = '';
       document.getElementById('mainDashboardContainer').style.display = 'none';
       document.getElementById('authGateBackdrop').style.display = 'flex';
